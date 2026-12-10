@@ -50,6 +50,27 @@ Comprehensive end-to-end verification including:
 uv run python tests/sanity_checks/test_sanity_check.py
 ```
 
+### `two_level_search_eval.py` and `prepare_rpj_wiki.py`
+Evaluates the LEANN paper's two-level search (PQ codes + `prune_ratio`) and high-degree-preserving pruning on the HNSW backend. Over a sweep of search queue lengths it reports recall@3 and recall@10 against exact search, embeddings recomputed per query, and latency. LEANN is used unchanged: the script writes the PQ codes and the pruned graph itself, through the FAISS fork's existing two-level search and the `IndexHNSW.prune_degree_reference` option.
+- `--server cached` answers the search's ZMQ requests from the build-time embeddings: same C++ search path, so the same recall and recompute counts as a live run, in milliseconds per query. Use it for sweeps.
+- `--server live` recomputes through LEANN's embedding server, for real latency.
+- Corpus embedding is saved in 20k-passage shards and resumes after a stop.
+
+FiQA (57k passages; download `BeIR/fiqa` and the `test.tsv` of `BeIR/fiqa-qrels` into `benchmarks/data/fiqa`):
+```bash
+uv run python benchmarks/two_level_search_eval.py --data-dir benchmarks/data/fiqa \
+    --work-dir benchmarks/data/fiqa_work --num-queries 648
+```
+
+RPJ-Wiki (the paper's 60M-passage datastore; sample once, then run on a prefix of the sample):
+```bash
+uv run python benchmarks/prepare_rpj_wiki.py --out-dir benchmarks/data/rpj_wiki_2M --num-passages 2000000
+uv run python benchmarks/two_level_search_eval.py --data-dir benchmarks/data/rpj_wiki_2M \
+    --work-dir benchmarks/data/rpj_wiki_1M_work --max-passages 1000000 \
+    --model facebook/contriever-msmarco --num-queries 500
+```
+RPJ-Wiki is multilingual, so its passages average ~530 Contriever tokens and 40% hit the 512-token cap. On an Apple M5 Pro that makes embedding ~28 passages/s (~10 h per 1M passages), and live searches recompute at about the same rate (a search that recomputes 2,000 passages takes ~80 s), so keep live runs small (`--server live --num-queries 20`).
+
 ## 🎯 What These Tests Verify
 
 ### ✅ Distance Function Support
